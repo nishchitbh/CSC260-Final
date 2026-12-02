@@ -11,8 +11,6 @@
     <Folder Include="Agents\" />
     <Folder Include="Core\" />
     <Folder Include="Factories\" />
-    <Folder Include="UI\" />
-    <Folder Include="Services\" />
   </ItemGroup>
 
   <ItemGroup>

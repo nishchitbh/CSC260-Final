@@ -146,5 +146,29 @@ namespace AgentAAS.Repositories
                 )
             };
         }
+        public int GetNextId()
+        {
+            var last = users
+                .Find(_ => true)
+                .SortByDescending(u => u.Id)
+                .FirstOrDefault();
+
+            return (last?.Id ?? 0) + 1;
+        }
+
+        public bool UsernameExists(string username)
+        {
+            return users
+                .Find(u => u.Username == username)
+                .FirstOrDefault() != null;
+        }
+
+        public bool HasPlatformAdmin()
+        {
+            return users
+                .Find(u => u.Role == "PlatformAdmin")
+                .FirstOrDefault() != null;
+        }
+
     }
 }
