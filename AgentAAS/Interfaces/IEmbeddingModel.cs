@@ -6,6 +6,8 @@ namespace AgentAAS.Interfaces
 {
     public interface IEmbeddingModel
     {
-        float[] Embed(string text);
+        int Dimensions { get; }
+
+        Task<float[]> EmbedAsync(string text);
     }
 }

@@ -6,8 +6,16 @@ namespace AgentAAS.Interfaces
 {
     public interface IVectorStore
     {
-        void Store(string id, float[] vector, string text);
-        List<string> Search(float[] vector, int k);
+        Task InitializeAsync(int dimensions)
+        Task StoreAsync(
+            string id,
+            float[] vector,
+            string text
+        );
+        Task<List<string>> SearchAsync(
+            float[] vector,
+            int k
+        );
 
     }
 }

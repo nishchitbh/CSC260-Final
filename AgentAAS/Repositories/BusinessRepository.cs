@@ -23,7 +23,8 @@ namespace AgentAAS.Repositories
             businesses.InsertOne(new BusinessDocument
             {
                 Id = business.Id,
-                Name = business.Name
+                Name = business.Name,
+                Configuration = business.Configuration
             });
         }
 
@@ -36,7 +37,7 @@ namespace AgentAAS.Repositories
             if (document == null)
                 return null;
 
-            return new Business(document.Id, document.Name);
+            return new Business(document.Id, document.Name, document.Configuration);
         }
 
         public List<Business> GetAll()
@@ -44,7 +45,7 @@ namespace AgentAAS.Repositories
             return businesses
                 .Find(_ => true)
                 .ToList()
-                .Select(b => new Business(b.Id, b.Name))
+                .Select(b => new Business(b.Id, b.Name, b.Configuration))
                 .ToList();
         }
 
@@ -63,6 +64,22 @@ namespace AgentAAS.Repositories
             return businesses
                 .DeleteOne(b => b.Id == id)
                 .DeletedCount > 0;
+        }
+        public bool UpdateConfiguration(Business business)
+        {
+            var update = Builders<BusinessDocument>
+                .Update
+                .Set(
+                    b => b.Configuration,
+                    business.Configuration
+                );
+
+            var result = businesses.UpdateOne(
+                b => b.Id == business.Id,
+                update
+            );
+
+            return result.MatchedCount > 0;
         }
     }
 }

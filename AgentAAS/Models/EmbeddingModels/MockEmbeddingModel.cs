@@ -9,29 +9,31 @@ namespace AgentAAS.Models.EmbeddingModels
     internal class MockEmbeddingModel: IEmbeddingModel
     {
         private readonly string[] vocabulary =
-    {
-        "computer", "software", "programming",
-        "ai", "machine", "learning",
-        "hospital", "doctor", "patient",
-        "bank", "money", "finance"
-    };
+        {
+            "computer", "software", "programming",
+            "ai", "machine", "learning",
+            "hospital", "doctor", "patient",
+            "bank", "money", "finance"
+        };
 
-        public float[] Embed(string text)
+        public int Dimensions => vocabulary.Length;
+
+        public Task<float[]> EmbedAsync(string text)
         {
             string[] words = Regex.Split(
                 text.ToLower(), @"\W+"
             );
 
-            float[] vector = new float[vocabulary.Length];
+            float[] vector = new float[Dimensions];
 
-            for (int i = 0; i < vocabulary.Length; i++)
+            for (int i = 0; i < Dimensions; i++)
             {
                 vector[i] = words.Count(
                     word => word == vocabulary[i]
                 );
             }
 
-            return vector;
+            return Task.FromResult(vector);
         }
     }
 }

@@ -7,9 +7,11 @@ namespace AgentAAS.Models.LanguageModels
 {
     internal class MockLanguageModel: ILanguageModel
     {
-        public string Generate(string prompt)
+        public Task<string> GenerateAsync(string prompt)
         {
-            return $"Mock response for prompt: {prompt}";
+            return Task.FromResult(
+                $"Mock response for prompt: {prompt}"
+            );
         }
     }
 }

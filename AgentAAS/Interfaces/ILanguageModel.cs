@@ -6,6 +6,6 @@ namespace AgentAAS.Interfaces
 {
     public interface ILanguageModel
     {
-        string Generate(string prompt);
+        Task<string> GenerateAsync(string prompt);
     }
 }
