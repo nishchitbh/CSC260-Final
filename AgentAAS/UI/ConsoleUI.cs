@@ -6,6 +6,8 @@ using AgentAAS.Users;
 using AgentAAS.Services;
 using AgentAAS.Repositories;
 using MongoDB.Driver;
+using AgentAAS.Factories;
+using AgentAAS.Core;
 
 namespace AgentAAS.UI
 {
@@ -13,16 +15,22 @@ namespace AgentAAS.UI
     {
         private readonly AuthenticationService auth;
         private readonly BusinessRepository businessRepo;
+        private readonly ComponentCatalog catalog;
+        private readonly RagPipelineFactory pipelineFactory;
 
         public ConsoleUI(
             AuthenticationService auth,
-            BusinessRepository businessRepo)
+            BusinessRepository businessRepo,
+            ComponentCatalog catalog,
+            RagPipelineFactory pipelineFactory)
         {
             this.auth = auth;
             this.businessRepo = businessRepo;
+            this.catalog = catalog;
+            this.pipelineFactory = pipelineFactory;
         }
 
-        public void Run()
+        public async Task RunAsync()
         {
             while (true)
             {
@@ -43,7 +51,7 @@ namespace AgentAAS.UI
                 switch (Read("Select an option"))
                 {
                     case "1":
-                        Login();
+                        await LoginAsync();
                         break;
 
                     case "2":
@@ -65,7 +73,7 @@ namespace AgentAAS.UI
             }
         }
 
-        private void Login()
+        private async Task LoginAsync()
         {
             Console.Clear();
             PrintHeader("LOGIN");
@@ -91,7 +99,7 @@ namespace AgentAAS.UI
                         break;
 
                     case BusinessAdmin admin:
-                        BusinessDashboard(admin);
+                        await BusinessDashboardAsync(admin);
                         break;
                 }
             }
@@ -232,7 +240,7 @@ namespace AgentAAS.UI
             }
         }
 
-        private void BusinessDashboard(BusinessAdmin admin)
+        private async Task BusinessDashboardAsync(BusinessAdmin admin)
         {
             while (true)
             {
@@ -253,9 +261,19 @@ namespace AgentAAS.UI
                 switch (Read("Select an option"))
                 {
                     case "1":
+                        ConfigureAgent(admin);
+                        break;
+
                     case "2":
+                        ViewConfiguration(admin);
+                        break;
+
                     case "3":
+                        await UploadDocumentAsync(admin);
+                        break;
                     case "4":
+                        await AskQuestionAsync(admin);
+                        break;
                     case "5":
                         NotImplemented();
                         break;
@@ -338,6 +356,233 @@ namespace AgentAAS.UI
             Console.WriteLine();
 
             return password;
+        }
+        private string SelectComponent(ComponentKind kind)
+        {
+            var options = catalog.GetOptions(kind);
+
+            if (options.Count == 0)
+                throw new InvalidOperationException(
+                    $"No components available for {kind}"
+                );
+
+            Console.WriteLine($"\nSelect {kind}:");
+
+            for (int i = 0; i < options.Count; i++)
+            {
+                Console.WriteLine(
+                    $"{i + 1}. {options[i].DisplayName}" +
+                    $" (${options[i].PricePerMonth:F2}/month)"
+                );
+            }
+
+            while (true)
+            {
+                string input = Read("Select an option");
+
+                if (int.TryParse(input, out int choice) &&
+                    choice >= 1 &&
+                    choice <= options.Count)
+                {
+                    return options[choice - 1].ComponentId;
+                }
+
+                Console.WriteLine("Invalid selection.");
+            }
+        }
+        private void ConfigureAgent(BusinessAdmin admin)
+        {
+            Console.Clear();
+            PrintHeader("CONFIGURE AGENT");
+
+            var config = new RagConfiguration
+            {
+                LlmChoice = SelectComponent(
+                    ComponentKind.LanguageModel),
+
+                EmbeddingChoice = SelectComponent(
+                    ComponentKind.EmbeddingModel),
+
+                VectorStoreChoice = SelectComponent(
+                    ComponentKind.VectorStore),
+
+                AgentChoice = SelectComponent(
+                    ComponentKind.Agent)
+            };
+
+            config.SystemPrompt = Read("Enter system prompt");
+
+            while (true)
+            {
+                if (int.TryParse(Read("Enter Top K"), out int k)
+                    && k > 0)
+                {
+                    config.TopK = k;
+                    break;
+                }
+
+                Console.WriteLine("Enter a positive integer.");
+            }
+
+            decimal totalPrice =
+                catalog.GetPrice(config.LlmChoice) +
+                catalog.GetPrice(config.EmbeddingChoice) +
+                catalog.GetPrice(config.VectorStoreChoice) +
+                catalog.GetPrice(config.AgentChoice);
+
+            Console.WriteLine(
+                $"\nMonthly price: ${totalPrice:F2}"
+            );
+
+            if (Read("Confirm configuration (y/n)") != "y")
+                return;
+
+            var updatedBusiness = new AgentAAS.Entities.Business(
+                admin.Business.Id,
+                admin.Business.Name,
+                config
+            );
+
+            if (businessRepo.UpdateConfiguration(updatedBusiness))
+            {
+                admin.Business.Configure(config);
+                Console.WriteLine("Configuration saved!");
+            }
+            else
+            {
+                Console.WriteLine("Failed to save configuration.");
+            }
+
+            Pause();
+        }
+        private void ViewConfiguration(BusinessAdmin admin)
+        {
+            Console.Clear();
+            PrintHeader("AGENT CONFIGURATION");
+
+            var config = admin.Business.Configuration;
+
+            if (config == null)
+            {
+                Console.WriteLine("Agent has not been configured.");
+                Pause();
+                return;
+            }
+
+            string[] selectedComponents =
+            {
+                config.LlmChoice,
+                config.EmbeddingChoice,
+                config.VectorStoreChoice,
+                config.AgentChoice
+            };
+
+            decimal totalPrice = 0m;
+
+            foreach (string id in selectedComponents)
+            {
+                var component = catalog.GetById(id);
+
+                Console.WriteLine(
+                    $"{component.Kind}: {component.DisplayName}" +
+                    $" (${component.PricePerMonth:F2}/month)"
+                );
+
+                totalPrice += component.PricePerMonth;
+            }
+
+            Console.WriteLine($"\nTop K: {config.TopK}");
+            Console.WriteLine($"System Prompt: {config.SystemPrompt}");
+            Console.WriteLine($"Monthly Price: ${totalPrice:F2}");
+
+            Pause();
+        }
+        private async Task UploadDocumentAsync(BusinessAdmin admin)
+        {
+            Console.Clear();
+            PrintHeader("UPLOAD DOCUMENT");
+
+            if (admin.Business.Configuration == null)
+            {
+                Console.WriteLine("Configure your agent first.");
+                Pause();
+                return;
+            }
+
+            string filePath = Read("Enter document path")
+                .Trim()
+                .Trim('"');
+
+            try
+            {
+                var pipeline = await pipelineFactory.CreateAsync(admin.Business);
+
+                Console.WriteLine("Processing document...");
+
+                await pipeline.UploadDocumentAsync(filePath);
+
+                Console.WriteLine(
+                    "Document uploaded successfully!"
+                );
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Upload failed: {ex.Message}");
+            }
+
+            Pause();
+        }
+        private async Task AskQuestionAsync(BusinessAdmin admin)
+        {
+            Console.Clear();
+            PrintHeader("CHAT WITH YOUR AGENT");
+
+            if (admin.Business.Configuration == null)
+            {
+                Console.WriteLine("Configure your agent first.");
+                Pause();
+                return;
+            }
+
+            try
+            {
+                var pipeline = await pipelineFactory
+                    .CreateAsync(admin.Business);
+
+                Console.WriteLine("Type 'exit' to return.\n");
+
+                while (true)
+                {
+                    string question = Read("You");
+
+                    if (question.Equals(
+                        "exit",
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(question))
+                        continue;
+
+                    try
+                    {
+                        string answer = await pipeline
+                            .AskQuestionAsync(question);
+
+                        Console.WriteLine($"\nAgent: {answer}\n");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Agent error: {ex.Message}");
+                Pause();
+            }
         }
 
         private static void Pause()
