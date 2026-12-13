@@ -16,7 +16,8 @@ namespace AgentAAS.Core
         public string ComponentId { get; }
         public string DisplayName { get; }
         public ComponentKind Kind { get; }
-        public decimal PricePerMonth { get; }
+        public decimal PricePerMonth { get; private set; }
+        public bool IsEnabled { get; private set; } = true;
         public Type Implementation { get; }
         
         public ComponentInfo(
@@ -37,6 +38,19 @@ namespace AgentAAS.Core
         public decimal GetPrice()
         {
             return PricePerMonth;
+        }
+        public void SetPrice(decimal price)
+        {
+            if (price < 0)
+                throw new ArgumentException(
+                    "Price cannot be negative.");
+
+            PricePerMonth = price;
+        }
+
+        public void SetAvailability(bool enabled)
+        {
+            IsEnabled = enabled;
         }
     }
 }

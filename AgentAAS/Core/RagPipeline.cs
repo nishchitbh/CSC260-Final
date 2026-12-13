@@ -66,22 +66,33 @@ namespace AgentAAS.Core
             }
         }
 
-        public async Task<string> AskQuestionAsync(string question)
+        public async Task<string> AskQuestionAsync(
+    string question)
         {
-            float[] vector = await embedding.EmbedQueryAsync(question);
+            // 1. Produce a standalone retrieval query
+            string searchQuery = await agent.RewriteQueryAsync(
+                question,
+                llm
+            );
 
+            Console.WriteLine(
+                $"[DEBUG] Search query: {searchQuery}");
+            float[] vector = await embedding.EmbedQueryAsync(
+                searchQuery
+            );
             List<string> context = await vectorStore.SearchAsync(
                 vector,
                 config.TopK
             );
-
             string prompt = agent.BuildPrompt(
                 question,
                 context,
                 config.SystemPrompt
             );
+            string answer = await llm.GenerateAsync(prompt);
+            agent.Remember(question, answer);
 
-            return await llm.GenerateAsync(prompt);
+            return answer;
         }
     }
 }

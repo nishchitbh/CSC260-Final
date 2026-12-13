@@ -65,6 +65,14 @@ catalog.Register(new ComponentInfo(
 ));
 
 catalog.Register(new ComponentInfo(
+    "conversational-rag",
+    "Conversational RAG Agent",
+    ComponentKind.Agent,
+    5m,
+    typeof(ConversationalRagAgent)
+));
+
+catalog.Register(new ComponentInfo(
     "embeddinggemma-2",
     "Google EmbeddingGemma 2 (740M)",
     ComponentKind.EmbeddingModel,
@@ -88,6 +96,20 @@ catalog.Register(new ComponentInfo(
     typeof(QdrantVectorStore)
 ));
 
+ComponentSettingsRepository componentSettingsRepo = new(context);
+
+var savedSettings = componentSettingsRepo.GetAll()
+    .ToDictionary(s => s.ComponentId);
+
+foreach (var component in catalog.GetAll())
+{
+    if (savedSettings.TryGetValue(
+        component.ComponentId, out var settings))
+    {
+        component.SetPrice(settings.PricePerMonth);
+        component.SetAvailability(settings.IsEnabled);
+    }
+}
 
 ServiceCollection services = new();
 
@@ -124,6 +146,12 @@ RagPipelineFactory pipelineFactory = new(
     serviceProvider
 );
 
-ConsoleUI ui = new ConsoleUI(auth, businessRepo, catalog, pipelineFactory);
+ConsoleUI ui = new ConsoleUI(
+    auth,
+    businessRepo,
+    catalog,
+    pipelineFactory,
+    componentSettingsRepo
+);
 
 await ui.RunAsync();

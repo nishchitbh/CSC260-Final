@@ -14,7 +14,9 @@ namespace AgentAAS.Core
         }
         public List<ComponentInfo> GetOptions(ComponentKind kind)
         {
-            return components.Values.Where(c => c.Kind == kind).ToList();
+            return components.Values
+                .Where(c => c.Kind == kind && c.IsEnabled)
+                .ToList();
         }
         public ComponentInfo GetById(string id)
         {
@@ -24,7 +26,10 @@ namespace AgentAAS.Core
         {
             return GetById(id).GetPrice();
         }
-
+        public List<ComponentInfo> GetAll()
+        {
+            return components.Values.ToList();
+        }
     }
 
 }

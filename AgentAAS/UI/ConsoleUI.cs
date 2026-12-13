@@ -8,6 +8,7 @@ using AgentAAS.Repositories;
 using MongoDB.Driver;
 using AgentAAS.Factories;
 using AgentAAS.Core;
+using AgentAAS.Documents;
 
 namespace AgentAAS.UI
 {
@@ -17,17 +18,20 @@ namespace AgentAAS.UI
         private readonly BusinessRepository businessRepo;
         private readonly ComponentCatalog catalog;
         private readonly RagPipelineFactory pipelineFactory;
+        private readonly ComponentSettingsRepository componentSettingsRepo;
 
         public ConsoleUI(
             AuthenticationService auth,
             BusinessRepository businessRepo,
             ComponentCatalog catalog,
-            RagPipelineFactory pipelineFactory)
+            RagPipelineFactory pipelineFactory,
+            ComponentSettingsRepository componentSettingsRepo)
         {
             this.auth = auth;
             this.businessRepo = businessRepo;
             this.catalog = catalog;
             this.pipelineFactory = pipelineFactory;
+            this.componentSettingsRepo = componentSettingsRepo;
         }
 
         public async Task RunAsync()
@@ -226,7 +230,7 @@ namespace AgentAAS.UI
                         break;
 
                     case "4":
-                        NotImplemented();
+                        ManageComponentCatalog();
                         break;
 
                     case "0":
@@ -238,6 +242,133 @@ namespace AgentAAS.UI
                         break;
                 }
             }
+        }
+        private void ManageComponentCatalog()
+        {
+            while (true)
+            {
+                Console.Clear();
+                PrintHeader("COMPONENT CATALOG");
+
+                var components = catalog.GetAll();
+
+                for (int i = 0; i < components.Count; i++)
+                {
+                    var c = components[i];
+
+                    string status = c.IsEnabled
+                        ? "Enabled"
+                        : "Disabled";
+
+                    Console.WriteLine(
+                        $"{i + 1}. {c.DisplayName} | " +
+                        $"{c.Kind} | " +
+                        $"${c.PricePerMonth:F2}/month | " +
+                        $"{status}"
+                    );
+                }
+
+                Console.WriteLine("\n0. Return");
+
+                if (!int.TryParse(
+                    Read("Select component to manage"),
+                    out int choice))
+                {
+                    Console.WriteLine("Invalid selection.");
+                    Pause();
+                    continue;
+                }
+
+                if (choice == 0)
+                    return;
+
+                if (choice < 1 || choice > components.Count)
+                {
+                    Console.WriteLine("Invalid selection.");
+                    Pause();
+                    continue;
+                }
+
+                EditComponent(components[choice - 1]);
+            }
+        }
+        private void EditComponent(ComponentInfo component)
+        {
+            Console.Clear();
+            PrintHeader("EDIT COMPONENT");
+
+            Console.WriteLine($"Name: {component.DisplayName}");
+            Console.WriteLine($"Kind: {component.Kind}");
+            Console.WriteLine($"Current price: ${component.PricePerMonth:F2}");
+            Console.WriteLine($"Enabled: {component.IsEnabled}");
+
+            decimal price = component.PricePerMonth;
+            bool enabled = component.IsEnabled;
+
+            Console.WriteLine("\n1. Change price");
+            Console.WriteLine("2. Toggle availability");
+            Console.WriteLine("0. Cancel");
+
+            switch (Read("Select an option"))
+            {
+                case "1":
+                    if (!decimal.TryParse(
+                        Read("Enter new monthly price"),
+                        out price) || price < 0)
+                    {
+                        Console.WriteLine("Invalid price.");
+                        Pause();
+                        return;
+                    }
+
+                    break;
+
+                case "2":
+                    if (enabled &&
+                        catalog.GetOptions(component.Kind).Count <= 1)
+                    {
+                        Console.WriteLine(
+                            "Cannot disable the last available " +
+                            "component in this category.");
+
+                        Pause();
+                        return;
+                    }
+
+                    enabled = !enabled;
+                    break;
+
+                case "0":
+                    return;
+
+                default:
+                    Console.WriteLine("Invalid option.");
+                    Pause();
+                    return;
+            }
+
+            try
+            {
+                componentSettingsRepo.Save(
+                    new ComponentSettingsDocument
+                    {
+                        ComponentId = component.ComponentId,
+                        PricePerMonth = price,
+                        IsEnabled = enabled
+                    }
+                );
+
+                component.SetPrice(price);
+                component.SetAvailability(enabled);
+
+                Console.WriteLine("Component updated successfully!");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Update failed: {ex.Message}");
+            }
+
+            Pause();
         }
 
         private async Task BusinessDashboardAsync(BusinessAdmin admin)
