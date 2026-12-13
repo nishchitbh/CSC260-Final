@@ -2,15 +2,17 @@
 using AgentAAS.Core;
 using AgentAAS.Database;
 using AgentAAS.Documents;
+using AgentAAS.Factories;
 using AgentAAS.Models.EmbeddingModels;
 using AgentAAS.Models.LanguageModels;
 using AgentAAS.Repositories;
 using AgentAAS.Services;
 using AgentAAS.UI;
 using AgentAAS.VectorStores;
-using AgentAAS.Factories;
-using AgentAAS.Documents;
+using Google.GenAI;
 using Microsoft.Extensions.DependencyInjection;
+using OllamaSharp;
+using Qdrant.Client;
 
 MongoDbContext context = new MongoDbContext(
     "mongodb://127.0.0.1:27017",
@@ -62,18 +64,65 @@ catalog.Register(new ComponentInfo(
     typeof(BasicRagAgent)
 ));
 
+catalog.Register(new ComponentInfo(
+    "embeddinggemma-2",
+    "Google EmbeddingGemma 2 (740M)",
+    ComponentKind.EmbeddingModel,
+    11m,
+    typeof(EmbeddingGemmaModel)
+));
+
+catalog.Register(new ComponentInfo(
+    "gemini-flash",
+    "Google Gemini 3.8 Flash",
+    ComponentKind.LanguageModel,
+    23m,
+    typeof(GeminiLanguageModel)
+));
+
+catalog.Register(new ComponentInfo(
+    "qdrant",
+    "Qdrant Vector Database",
+    ComponentKind.VectorStore,
+    10m,
+    typeof(QdrantVectorStore)
+));
+
+
 ServiceCollection services = new();
 
 services.AddSingleton<DocumentProcessor>();
 
+services.AddSingleton<QdrantClient>(_ =>
+    new QdrantClient("localhost", 6334)
+);
+
+services.AddKeyedSingleton<OllamaApiClient>(
+    "embeddinggemma-2",
+    (_, _) => new OllamaApiClient(
+        "http://localhost:11434",
+        "embeddinggemma-2:latest"
+    )
+);
+
+services.AddSingleton<Google.GenAI.Client>(_ =>
+{
+    string apiKey = Environment.GetEnvironmentVariable(
+        "GEMINI_API_KEY"
+    ) ?? throw new InvalidOperationException(
+        "GEMINI_API_KEY is not configured.");
+
+    return new Google.GenAI.Client(apiKey: apiKey);
+});
+
 using var serviceProvider =
     services.BuildServiceProvider();
+
 
 RagPipelineFactory pipelineFactory = new(
     catalog,
     serviceProvider
 );
-
 
 ConsoleUI ui = new ConsoleUI(auth, businessRepo, catalog, pipelineFactory);
 

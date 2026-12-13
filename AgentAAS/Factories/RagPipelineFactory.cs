@@ -81,6 +81,15 @@ namespace AgentAAS.Factories
                     ComponentKind.VectorStore
                 );
 
+                // Configure persistent business-specific storage
+                if (store is IBusinessScopedVectorStore scopedStore)
+                {
+                    scopedStore.ConfigureScope(
+                        business.Id,
+                        config.EmbeddingChoice
+                    );
+                }
+
                 await store.InitializeAsync(embedding.Dimensions);
 
                 vectorStores.Add(storeKey, store);

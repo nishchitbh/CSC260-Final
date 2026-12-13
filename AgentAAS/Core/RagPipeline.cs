@@ -55,7 +55,7 @@ namespace AgentAAS.Core
 
             foreach (string chunk in chunks)
             {
-                float[] vector = await embedding.EmbedAsync(chunk);
+                float[] vector = await embedding.EmbedDocumentAsync(chunk);
 
                 await vectorStore.StoreAsync(
                     Guid.NewGuid().ToString(),
@@ -68,7 +68,7 @@ namespace AgentAAS.Core
 
         public async Task<string> AskQuestionAsync(string question)
         {
-            float[] vector = await embedding.EmbedAsync(question);
+            float[] vector = await embedding.EmbedQueryAsync(question);
 
             List<string> context = await vectorStore.SearchAsync(
                 vector,
